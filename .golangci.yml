@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=
+run:
+  deadline: 5m
+linters:
+  enable:
+    - govet
+    - staticcheck
+    - gosimple
+    - ineffassign
+    - errcheck
+    - gofmt
+    - revive
+    - cyclop

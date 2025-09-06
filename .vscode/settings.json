@@ -1,0 +1,12 @@
+{
+    "yaml.schemas": {
+        "./.vscode/schemas/golangci-v1.json": [
+            ".golangci.yml"
+        ]
+    },
+    "yaml.validate": true,
+    "yaml.customTags": [],
+    "files.associations": {
+        ".golangci.yml": "yaml"
+    }
+}
