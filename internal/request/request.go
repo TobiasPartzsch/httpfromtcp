@@ -29,37 +29,84 @@ const (
 const crlf = "\r\n"
 const bufferSize = 8
 
+// growingBuffer encapsulates a growable byte buffer with cheap prefix consumption.
+type growingBuffer struct {
+	b []byte
+	n int // bytes of valid data in b
+}
+
+func newGrowingBuffer(size int) *growingBuffer { return &growingBuffer{b: make([]byte, size)} }
+func (g *growingBuffer) readSlice() []byte     { return g.b[:g.n] }
+func (g *growingBuffer) writableBytes() int    { return len(g.b) - g.n }
+
+// ensureFreeBytes at least k free bytes are available for writing
+func (g *growingBuffer) ensureFreeBytes(k int) {
+	if g.writableBytes() >= k {
+		return
+	}
+	nb := make([]byte, max(len(g.b)*2, g.n+k))
+	copy(nb, g.b[:g.n])
+	g.b = nb
+}
+
+// consumeFirstBytes removes the first n bytes from the valid prefix
+func (g *growingBuffer) consumeFirstBytes(n int) {
+	if n <= 0 {
+		return
+	}
+	if n >= g.n {
+		g.n = 0
+		return
+	}
+	copy(g.b, g.b[n:g.n])
+	g.n -= n
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	buf := make([]byte, bufferSize)
-	readToIndex := 0
-	req := &Request{
-		state: requestStateInitialized,
-	}
+	req := &Request{state: requestStateInitialized}
+	gb := newGrowingBuffer(bufferSize)
+
 	for req.state != requestStateDone {
-		if readToIndex >= len(buf) {
-			newBuf := make([]byte, len(buf)*2)
-			copy(newBuf, buf)
-			buf = newBuf
+		// Try parse what we have
+		consumed, err := req.parse(gb.readSlice())
+		if err != nil {
+			return nil, err
+		}
+		if consumed > 0 {
+			gb.consumeFirstBytes(consumed)
+			continue
 		}
 
-		numBytesRead, err := reader.Read(buf[readToIndex:])
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				req.state = requestStateDone
-				break
+		// Need more data
+		gb.ensureFreeBytes(bufferSize)
+		n, err := reader.Read(gb.b[gb.n:])
+		if n > 0 {
+			gb.n += n
+		}
+		if errors.Is(err, io.EOF) {
+			// final parse attempt with remaining bytes
+			consumed, perr := req.parse(gb.readSlice())
+			if perr != nil {
+				return nil, perr
 			}
-			return nil, err
+			if consumed > 0 {
+				gb.consumeFirstBytes(consumed)
+			}
+			req.state = requestStateDone
+			break
 		}
-		readToIndex += numBytesRead
-
-		numBytesParsed, err := req.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
 		}
-
-		copy(buf, buf[numBytesParsed:])
-		readToIndex -= numBytesParsed
 	}
+
 	return req, nil
 }
 
@@ -73,7 +120,8 @@ func parseRequestLine(data []byte) (*RequestLine, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return requestLine, idx + 2, nil
+	// include the CRLF in consumed count
+	return requestLine, idx + len(crlf), nil
 }
 
 func requestLineFromString(str string) (*RequestLine, error) {
@@ -111,7 +159,7 @@ func requestLineFromString(str string) (*RequestLine, error) {
 	return &RequestLine{
 		Method:        method,
 		RequestTarget: requestTarget,
-		HttpVersion:   versionParts[1],
+		HttpVersion:   version,
 	}, nil
 }
 
@@ -120,11 +168,9 @@ func (r *Request) parse(data []byte) (int, error) {
 	case requestStateInitialized:
 		requestLine, n, err := parseRequestLine(data)
 		if err != nil {
-			// something actually went wrong
 			return 0, err
 		}
 		if n == 0 {
-			// just need more data
 			return 0, nil
 		}
 		r.RequestLine = *requestLine
