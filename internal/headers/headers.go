@@ -33,8 +33,15 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	if !isKeyValid(key) {
 		return 0, false, fmt.Errorf("invalid header token found: %s", key)
 	}
+	oldValue, exists := h[key]
+	var newValue string
+	if exists {
+		newValue = oldValue + ", " + string(value)
+	} else {
+		newValue = string(value)
+	}
 
-	h.Set(key, string(value))
+	h.Set(key, newValue)
 	return idx + 2, false, nil
 }
 
