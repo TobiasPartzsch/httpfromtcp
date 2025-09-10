@@ -5,14 +5,24 @@ import (
 	"log"
 	"net"
 
-	"github.com/TobiasPartzsch/httpfromtcp/internal/lineio"
+	"github.com/TobiasPartzsch/httpfromtcp/internal/request"
 )
 
 func handle(conn net.Conn) {
-	lines := lineio.GetLinesChannel(conn)
-	for line := range lines {
-		fmt.Println("read:", line)
+	r, err := request.RequestFromReader(conn)
+	if err != nil {
+		log.Fatalf("error parsing request: %s\n", err.Error())
 	}
+	outputFormat := `Request line:
+- Method: %v
+- Target: %v
+- Version: %v`
+	fmt.Printf(
+		outputFormat,
+		r.RequestLine.Method,
+		r.RequestLine.RequestTarget,
+		r.RequestLine.HttpVersion,
+	)
 }
 
 func main() {
