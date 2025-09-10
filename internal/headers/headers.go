@@ -3,6 +3,7 @@ package headers
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -26,14 +27,12 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 
 	parts := bytes.SplitN(data[:idx], []byte(":"), 2)
-	key := string(parts[0])
-
-	if key != strings.TrimRight(key, " ") {
-		return 0, false, fmt.Errorf("invalid header name: %s", key)
-	}
-
+	key := strings.ToLower(string(parts[0]))
 	value := bytes.TrimSpace(parts[1])
-	key = strings.TrimSpace(key)
+
+	if !isKeyValid(key) {
+		return 0, false, fmt.Errorf("invalid header token found: %s", key)
+	}
 
 	h.Set(key, string(value))
 	return idx + 2, false, nil
@@ -41,4 +40,25 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 
 func (h Headers) Set(key, value string) {
 	h[key] = value
+}
+
+var tokenChars = []rune{'!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~'}
+
+func isKeyValid(key string) bool {
+	if len(key) == 0 {
+		return false
+	}
+	for _, c := range key {
+		if c >= 'a' && c <= 'z' {
+			continue
+		}
+		if c >= '0' && c <= '9' {
+			continue
+		}
+		if slices.Contains(tokenChars, c) {
+			continue
+		}
+		return false
+	}
+	return true
 }
