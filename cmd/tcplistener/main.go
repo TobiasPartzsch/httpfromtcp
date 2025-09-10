@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"log"
 	"net"
@@ -13,15 +14,22 @@ func handle(conn net.Conn) {
 	if err != nil {
 		log.Fatalf("error parsing request: %s\n", err.Error())
 	}
+	headerBuf := new(bytes.Buffer)
+	for key, value := range r.Headers {
+		fmt.Fprintf(headerBuf, "- %s: %s\n", key, value)
+	}
 	outputFormat := `Request line:
 - Method: %v
 - Target: %v
-- Version: %v`
+- Version: %v
+Headers:
+%v`
 	fmt.Printf(
 		outputFormat,
 		r.RequestLine.Method,
 		r.RequestLine.RequestTarget,
 		r.RequestLine.HttpVersion,
+		headerBuf.String(),
 	)
 }
 
