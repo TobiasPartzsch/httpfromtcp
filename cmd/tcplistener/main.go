@@ -23,6 +23,8 @@ func handle(conn net.Conn) {
 - Target: %v
 - Version: %v
 Headers:
+%v
+Body:
 %v`
 	fmt.Printf(
 		outputFormat,
@@ -30,6 +32,7 @@ Headers:
 		r.RequestLine.RequestTarget,
 		r.RequestLine.HttpVersion,
 		headerBuf.String(),
+		string(r.Body),
 	)
 }
 
