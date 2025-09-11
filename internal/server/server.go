@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
 	"log"
 	"net"
@@ -53,31 +52,21 @@ func (s *Server) listen() {
 	}
 }
 
-// server.go (snippet)
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 
+	w := response.NewWriter(conn)
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		(&HandlerError{
-			StatusCode: response.StatusCodeBadRequest,
-			Message:    "Bad Request\n",
-		}).Write(conn)
+		w.WriteStatusLine(response.StatusCodeBadRequest)
+		body := fmt.Appendf(nil, "<html>Error parsing request: %v</html>", err)
+		// w.WriteHeaders(response.GetDefaultHeaders(len(body)))
+		// w.WriteBody(body)
+		h := response.GetDefaultHeaders(len(body))
+		h.Set("Content-Type", "text/html")
+		w.WriteHeaders(h)
+		w.WriteBody(body)
 		return
 	}
-
-	var buf bytes.Buffer
-	if herr := s.handler(&buf, req); herr != nil {
-		herr.Write(conn)
-		return
-	}
-
-	b := buf.Bytes()
-	if err := response.WriteStatusLine(conn, response.StatusCodeSuccess); err != nil {
-		return
-	}
-	if err := response.WriteHeaders(conn, response.GetDefaultHeaders(len(b))); err != nil {
-		return
-	}
-	_, _ = conn.Write(b)
+	s.handler(w, req)
 }

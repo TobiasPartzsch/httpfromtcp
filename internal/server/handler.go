@@ -1,8 +1,6 @@
 package server
 
 import (
-	"io"
-
 	"github.com/TobiasPartzsch/httpfromtcp/internal/request"
 	"github.com/TobiasPartzsch/httpfromtcp/internal/response"
 )
@@ -12,12 +10,12 @@ type HandlerError struct {
 	Message    string
 }
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request)
 
-func (he HandlerError) Write(w io.Writer) {
-	response.WriteStatusLine(w, he.StatusCode)
+func (he HandlerError) Write(w response.Writer) {
+	w.WriteStatusLine(he.StatusCode)
 	messageBytes := []byte(he.Message)
 	headers := response.GetDefaultHeaders(len(messageBytes))
-	response.WriteHeaders(w, headers)
-	w.Write(messageBytes)
+	w.WriteHeaders(headers)
+	w.WriteBody(messageBytes)
 }
