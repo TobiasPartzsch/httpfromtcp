@@ -1,27 +1,31 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"log"
 	"net"
 	"sync/atomic"
 
+	"github.com/TobiasPartzsch/httpfromtcp/internal/request"
 	"github.com/TobiasPartzsch/httpfromtcp/internal/response"
 )
 
 // Server is an HTTP 1.1 server
 type Server struct {
+	handler  Handler
 	listener net.Listener
 	closed   atomic.Bool
 }
 
-func Serve(port int) (*Server, error) {
+func Serve(port int, handler Handler) (*Server, error) {
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{
 		listener: listener,
+		handler:  handler,
 	}
 	go s.listen()
 	return s, nil
@@ -49,11 +53,31 @@ func (s *Server) listen() {
 	}
 }
 
+// server.go (snippet)
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	response.WriteStatusLine(conn, response.StatusCodeSuccess)
-	headers := response.GetDefaultHeaders(0)
-	if err := response.WriteHeaders(conn, headers); err != nil {
-		fmt.Printf("error: %v\n", err)
+
+	req, err := request.RequestFromReader(conn)
+	if err != nil {
+		(&HandlerError{
+			StatusCode: response.StatusCodeBadRequest,
+			Message:    "Bad Request\n",
+		}).Write(conn)
+		return
 	}
+
+	var buf bytes.Buffer
+	if herr := s.handler(&buf, req); herr != nil {
+		herr.Write(conn)
+		return
+	}
+
+	b := buf.Bytes()
+	if err := response.WriteStatusLine(conn, response.StatusCodeSuccess); err != nil {
+		return
+	}
+	if err := response.WriteHeaders(conn, response.GetDefaultHeaders(len(b))); err != nil {
+		return
+	}
+	_, _ = conn.Write(b)
 }
