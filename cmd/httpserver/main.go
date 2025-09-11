@@ -27,68 +27,45 @@ func main() {
 	log.Println("Server gracefully stopped")
 }
 
+var htmlByStatus = map[response.StatusCode][]byte{
+	response.StatusCodeBadRequest: []byte(`<html>
+<head><title>400 Bad Request</title></head>
+<body><h1>Bad Request</h1><p>Your request honestly kinda sucked.</p></body>
+</html>`),
+	response.StatusCodeInternalServerError: []byte(`<html>
+<head><title>500 Internal Server Error</title></head>
+<body><h1>Internal Server Error</h1><p>Okay, you know what? This one is on me.</p></body>
+</html>`),
+	response.StatusCodeSuccess: []byte(`<html>
+<head><title>200 OK</title></head>
+<body><h1>Success!</h1><p>Your request was an absolute banger.</p></body>
+</html>`),
+}
+
+func writeHTML(w *response.Writer, code response.StatusCode) error {
+	body, ok := htmlByStatus[code]
+	if !ok {
+		body = []byte(`<html><body><h1>Unknown</h1></body></html>`)
+	}
+	if err := w.WriteStatusLine(code); err != nil {
+		return err
+	}
+	h := response.GetDefaultHeaders(len(body))
+	h.Set("Content-Type", "text/html")
+	if err := w.WriteHeaders(h); err != nil {
+		return err
+	}
+	_, err := w.WriteBody(body)
+	return err
+}
+
 func handleRequest(w *response.Writer, req *request.Request) {
-	if req.RequestLine.RequestTarget == "/yourproblem" {
-		handle400(w, req)
-		return
+	switch req.RequestLine.RequestTarget {
+	case "/yourproblem":
+		_ = writeHTML(w, response.StatusCodeBadRequest)
+	case "/myproblem":
+		_ = writeHTML(w, response.StatusCodeInternalServerError)
+	default:
+		_ = writeHTML(w, response.StatusCodeSuccess)
 	}
-	if req.RequestLine.RequestTarget == "/myproblem" {
-		handle500(w, req)
-		return
-	}
-	handle200(w, req)
-}
-
-func handle400(w *response.Writer, _ *request.Request) {
-	w.WriteStatusLine(response.StatusCodeBadRequest)
-	body := []byte(`<html>
-<head>
-<title>400 Bad Request</title>
-</head>
-<body>
-<h1>Bad Request</h1>
-<p>Your request honestly kinda sucked.</p>
-</body>
-</html>
-`)
-	h := response.GetDefaultHeaders(len(body))
-	h.Set("Content-Type", "text/html")
-	w.WriteHeaders(h)
-	w.WriteBody(body)
-}
-
-func handle500(w *response.Writer, _ *request.Request) {
-	w.WriteStatusLine(response.StatusCodeInternalServerError)
-	body := []byte(`<html>
-<head>
-<title>500 Internal Server Error</title>
-</head>
-<body>
-<h1>Internal Server Error</h1>
-<p>Okay, you know what? This one is on me.</p>
-</body>
-</html>
-`)
-	h := response.GetDefaultHeaders(len(body))
-	h.Set("Content-Type", "text/html")
-	w.WriteHeaders(h)
-	w.WriteBody(body)
-}
-
-func handle200(w *response.Writer, _ *request.Request) {
-	w.WriteStatusLine(response.StatusCodeSuccess)
-	body := []byte(`<html>
-<head>
-<title>200 OK</title>
-</head>
-<body>
-<h1>Success!</h1>
-<p>Your request was an absolute banger.</p>
-</body>
-</html>
-`)
-	h := response.GetDefaultHeaders(len(body))
-	h.Set("Content-Type", "text/html")
-	w.WriteHeaders(h)
-	w.WriteBody(body)
 }
