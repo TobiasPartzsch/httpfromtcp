@@ -76,6 +76,8 @@ func handleRequest(w *response.Writer, req *request.Request) {
 		_ = writeHTML(w, response.StatusCodeBadRequest)
 	case "/myproblem":
 		_ = writeHTML(w, response.StatusCodeInternalServerError)
+	case "/video":
+		videoHandler(w, req)
 	default:
 		_ = writeHTML(w, response.StatusCodeSuccess)
 	}
@@ -135,4 +137,24 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		fmt.Println("Error writing trailers:", err)
 	}
 	fmt.Println("Wrote trailers")
+}
+
+func videoHandler(w *response.Writer, req *request.Request) {
+	const filepath = "assets/vim.mp4"
+	data, err := os.ReadFile(filepath)
+	if err != nil {
+		_ = writeHTML(w, response.StatusCodeInternalServerError)
+		return
+	}
+
+	w.WriteStatusLine(response.StatusCodeSuccess)
+	h := response.GetDefaultHeaders(len(data))
+	h.Set("Content-Type", "video/mp4")
+	w.WriteHeaders(h)
+
+	_, err = w.WriteBody(data)
+	if err != nil {
+		fmt.Println("Error writing video:", err)
+	}
+	fmt.Println("Wrote video")
 }
